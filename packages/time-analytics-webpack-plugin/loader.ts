@@ -61,9 +61,12 @@ function hackWrapLoaderModule(loaderPaths: string[], wrapLoaderModuleCallback: W
     Module.prototype.require = wrapRequire(originModuleRequire);
 }
 
-const loader: LoaderDefinition = function timeAnalyticHackLoader(source) {
+const loader: LoaderDefinition = function timeAnalyticHackLoader(source, sourceMap, meta) {
     // console.log('Time analytics plugin: normal loader is executed');
-    return source;
+    // This loader is injected at the front of `rule.use`, so the normal phase runs it
+    // last and it receives the upstream loaders' output. Forward the source map (and
+    // meta) instead of returning only `source`, which would silently drop the map.
+    this.callback(null, source, sourceMap, meta);
 };
 
 /**

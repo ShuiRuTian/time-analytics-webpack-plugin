@@ -242,14 +242,17 @@ function wrapConfigurationCore(this: TimeAnalyticsPlugin, config: WebpackConfigu
     }
 
     if (this.isPluginEnabled && newConfig.optimization?.minimizer) {
-        newConfig.optimization.minimizer = newConfig.optimization.minimizer
-            .map((minimizer) => {
+        // Copy `optimization` so wrapping never mutates the caller's webpack config.
+        newConfig.optimization = {
+            ...newConfig.optimization,
+            minimizer: newConfig.optimization.minimizer.map((minimizer) => {
                 const pluginName = minimizer.constructor.name;
                 if (this.option?.plugin?.exclude?.includes(pluginName)) {
                     return minimizer;
                 }
                 return wrapMinimizer(minimizer);
-            });
+            }),
+        };
     }
 
     if (this.isLoaderEnabled && newConfig.module) {
@@ -300,34 +303,34 @@ function injectModule(moduleOptions: ModuleOptions) {
 
 
 function normalizeRule(rule: RuleSetRule) {
-    if (rule.loader) {
-        rule.use = [rule.loader];
-        if (rule.options) {
-            rule.use[0] = { loader: rule.loader, options: rule.options };
-            delete rule.options;
-        }
-        delete rule.loader;
+    // Copy the rule so wrapping never mutates the caller's webpack config.
+    const newRule: RuleSetRule = { ...rule };
+
+    if (newRule.loader) {
+        newRule.use = newRule.options ? [{ loader: newRule.loader, options: newRule.options }] : [newRule.loader];
+        delete newRule.options;
+        delete newRule.loader;
     }
 
-    if (rule.use) {
-        if (typeof rule.use === 'function') {
+    if (newRule.use) {
+        if (typeof newRule.use === 'function') {
             fail(`${PACKAGE_NAME} does not support "Rule.use" option as a function now.`);
         }
-        if (!Array.isArray(rule.use)) rule.use = [rule.use];
+        const useItems = Array.isArray(newRule.use) ? newRule.use : [newRule.use];
         // Inject into the first one, so that our loader's pitch function is always called at first.
         const loaderPath = require.resolve('./loader', { paths: [__dirname] });
-        rule.use.unshift(loaderPath);
+        newRule.use = [loaderPath, ...useItems];
     }
 
-    if (rule.oneOf) {
-        rule.oneOf = normalizeRules(rule.oneOf);
+    if (newRule.oneOf) {
+        newRule.oneOf = normalizeRules(newRule.oneOf);
     }
 
-    if (rule.rules) {
-        rule.rules = normalizeRules(rule.rules);
+    if (newRule.rules) {
+        newRule.rules = normalizeRules(newRule.rules);
     }
 
-    return rule;
+    return newRule;
 }
 
 function normalizeRules(rules: RuleSetRule[] | undefined): RuleSetRule[] | undefined {
